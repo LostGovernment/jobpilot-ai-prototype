@@ -382,12 +382,14 @@ function permFor(job) {
 /* =====================================================================
    Filtering and scoring (FR-5, FR-6)
    ===================================================================== */
-const FOREIGN = /(canada|india|ireland|brazil|toronto|vancouver|london|serbia|belgrade|dublin|united kingdom|\buk\b|germany|berlin|bengaluru|bangalore|singapore|australia|sydney|mexico|japan|tokyo|france|paris|netherlands|amsterdam|spain|poland|ontario|british columbia)/i;
+const FOREIGN = /(canada|india|ireland|brazil|toronto|vancouver|london|serbia|belgrade|dublin|united kingdom|\buk\b|germany|berlin|bengaluru|bangalore|singapore|australia|sydney|mexico|japan|tokyo|france|paris|netherlands|amsterdam|spain|poland|ontario|british columbia|luxembourg|switzerland|zurich|italy|milan|sweden|stockholm|denmark|copenhagen|norway|finland|belgium|portugal|lisbon|israel|tel aviv|korea|seoul|china|shanghai|hong kong|philippines|manila|new zealand|chile|colombia|argentina|sao paulo|mexico city|emea|apac|latam)/i;
 const USA = /(\bus\b|\busa\b|united states|remote - us|remote, us)/i;
 const PREF_LOC = /(seattle|bellevue|redmond|kirkland|tacoma|remote)/i;
 const SENIOR = /\b(senior|sr\.?|staff|principal|lead|manager|director|head|vp)\b/i;
 const INTERN = /\bintern(ship)?\b/i;
 const DATA_TITLE = /(analyst|analytics|business intelligence|\bbi\b|insights|data (engineer|scientist))/i;
+const DATA_WORD = /(data|analytics|business intelligence|\bbi\b|insights|reporting)/i;
+const isDataTitle = t => DATA_TITLE.test(t) && DATA_WORD.test(t);
 function yearsRequired(text) {
   const m = text.match(/(\d{1,2})\s*\+?\s*(?:(?:-|to|–)\s*\d{1,2}\s*)?\+?\s*years?(?:\s+of)?(?:\s+[\w-]+){0,4}?\s+experience/i);
   return m ? Number(m[1]) : null;
@@ -395,7 +397,7 @@ function yearsRequired(text) {
 function hardFilter(job, seen) {
   const c = S.cfg;
   if (seen.has(job.id) || seen.has((job.company + '|' + job.title).toLowerCase())) return ['Duplicate', 'Same posting found by both the role search and the watchlist; merged into one entry'];
-  if (!DATA_TITLE.test(job.title)) return ['Not a target role', 'Title is outside your target roles'];
+  if (!isDataTitle(job.title)) return ['Not a target role', 'Title is outside your target roles'];
   if (c.exSenior && SENIOR.test(job.title)) return ['Too senior', 'Senior level, and your filters skip senior roles'];
   if (c.exIntern && INTERN.test(job.title)) return ['Internship', 'Internship, and your filters skip internships'];
   if (FOREIGN.test(job.location) && !USA.test(job.location)) return ['Outside the US', 'Located outside the US'];
@@ -406,7 +408,8 @@ function hardFilter(job, seen) {
 function scoreJob(job) {
   const req = tagSkills(job.title + '. ' + job.text);
   const matched = req.filter(hasEvidence), gaps = req.filter(s => !hasEvidence(s));
-  const coverage = req.length ? matched.length / req.length : 0.5;
+  // A posting that names only a few skills gives weak evidence, so coverage is measured against at least 4 skills.
+  const coverage = matched.length / Math.max(req.length, 4);
   const exact = !!roleFor(job);
   const titleFit = exact ? 1 : /analyst/i.test(job.title) ? 0.7 : 0.5;
   const senFit = SENIOR.test(job.title) ? 0.3 : INTERN.test(job.title) ? 0.4 : 1;
@@ -521,7 +524,7 @@ async function run(visible) {
         catch (e) { await log('error', `The "${esc(b)}" board did not respond (${esc(e.message)}). ${a === 1 ? 'Retrying once.' : 'Skipping it for this run.'}`); }
       }
       if (jobs) {
-        const rel = jobs.filter(j => DATA_TITLE.test(j.title));
+        const rel = jobs.filter(j => isDataTitle(j.title));
         await log('observe', `${jobs.length} open postings at ${esc(jobs[0] ? jobs[0].company : b)}; ${rel.length} have analyst or data titles.`);
         collected.push(...rel);
       }
